@@ -16,8 +16,8 @@ conn.commit()
 # २. WhatsApp मेसेज पाठवण्याचे फंक्शन
 def send_whatsapp(to_number, message_body):
     # खाली तुमच्या Twilio डॅशबोर्डवरील खऱ्या कीज टाका
-    account_sid = 'तुमचा_TWILIO_ACCOUNT_SID' 
-    auth_token = 'तुमचा_TWILIO_AUTH_TOKEN'
+    account_sid = 'TWILIO_ACCOUNT_SID' 
+    auth_token = 'TWILIO_AUTH_TOKEN'
     
     try:
         client = Client(account_sid, auth_token)
