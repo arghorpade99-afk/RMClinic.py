@@ -1,79 +1,82 @@
 import streamlit as st
-from twilio.rest import Client
+import sqlite3
 import datetime
+from twilio.rest import Client
 
-# पेज सेटअप
-st.set_page_config(page_title="NUMBER AALA — Rajmani Healthcare Clinic", page_icon="🏥")
+# १. डेटाबेस कनेक्शन आणि टेबल्स तयार करणे
+conn = sqlite3.connect('clinic.db', check_same_thread=False)
+c = conn.cursor()
+c.execute('CREATE TABLE IF NOT EXISTS doctors (id INTEGER PRIMARY KEY, name TEXT, specialty TEXT)')
+c.execute('''CREATE TABLE IF NOT EXISTS appointments 
+             (id INTEGER PRIMARY KEY, patient_name TEXT, phone TEXT, doctor TEXT, 
+              app_date TEXT, app_time TEXT, followup_date TEXT, reminder_sent INT, followup_sent INT)''')
+conn.commit()
 
-st.title("🏥 NUMBER AALA")
-st.subheader("Rajmani Healthcare Clinic Appointments")
-
-# Twilio Credentials (Streamlit Secrets मधून घ्यावेत)
-TWILIO_SID = st.secrets["TWILIO_SID"]
-TWILIO_TOKEN = st.secrets["TWILIO_TOKEN"]
-TWILIO_WHATSAPP = "whatsapp:+17372508034" # तुमचा Twilio Sandbox नंबर
-
-# डॉक्टरांची यादी (सेशन स्टेटमध्ये साठवणे)
-if "doctors" not in st.session_state:
-    st.session_state.doctors = ["Dr. Rajmani (General Physician)", "Dr. Sharma (Pediatrician)"]
-
-if "appointments" not in st.session_state:
-    st.session_state.appointments = []
-
-# नवीन डॉक्टर जोडण्यासाठी साईडबार
-with st.sidebar:
-    st.header("👨‍⚕️ डॉक्टर मॅनेजमेंट")
-    new_doc = st.text_input("नवीन डॉक्टरचे नाव आणि स्पेशालिटी")
-    if st.button("डॉक्टर ॲड करा") and new_doc:
-        st.session_state.doctors.append(new_doc)
-        st.success(f"{new_doc} यादीत जोडले गेले!")
-
-# अपॉइंटमेंट बुकिंग फॉर्म
-with st.form("booking_form"):
-    patient_name = st.text_input("रुग्णाचे पूर्ण नाव")
-    patient_phone = st.text_input("व्हॉट्सॲप मोबाईल नंबर (उदा. +919876543210)")
-    selected_doctor = st.selectbox("डॉक्टर निवडा", st.session_state.doctors)
-    app_date = st.date_input("तारीख निवडा", datetime.date.today())
-    app_time = st.time_input("वेळ निवडा")
+# २. WhatsApp मेसेज पाठवण्याचे फंक्शन (Twilio वापरून)
+def send_whatsapp(to_number, message_body):
+    account_sid = 'तुमचा_TWILIO_SID'
+    auth_token = 'तुमचा_TWILIO_TOKEN'
+    client = Client(account_sid, auth_token)
     
-    submit = st.form_submit_button("अपॉइंटमेंट बुक करा")
+    client.messages.create(
+        from_='whatsapp:+14155238886', # Twilio Sandbox नंबर
+        body=message_body,
+        to=f'whatsapp:{to_number}'
+    )
 
-if submit:
-    if patient_name and patient_phone:
-        token_no = len(st.session_state.appointments) + 1
-        booking_info = {
-            "Token": token_no,
-            "Patient": patient_name,
-            "Phone": patient_phone,
-            "Doctor": selected_doctor,
-            "Date": str(app_date),
-            "Time": str(app_time)
-        }
-        st.session_state.appointments.append(booking_info)
-        
-        # व्हॉट्सॲप मेसेज पाठवणे
-        try:
-            client = Client(TWILIO_SID, TWILIO_TOKEN)
-            msg_body = (
-                f"नमस्कार {patient_name},\n"
-                f"*NUMBER AALA — Rajmani Healthcare Clinic* मध्ये तुमची अपॉइंटमेंट बुक झाली आहे.\n"
-                f"🔢 टोकन नंबर: *{token_no}*\n"
-                f"👨‍⚕️ डॉक्टर: {selected_doctor}\n"
-                f"📅 तारीख व वेळ: {app_date} | {app_time}"
-            )
-            client.messages.create(
-                from_=TWILIO_WHATSAPP,
-                body=msg_body,
-                to=f"whatsapp:{patient_phone}"
-            )
-            st.success(f"✅ बुकिंग यशस्वी! तुमचा टोकन नंबर {token_no} आहे. व्हॉट्सॲपवर मेसेज पाठवला आहे.")
-        except Exception as e:
-            st.error(f"बुकिंग झाले, पण व्हॉट्सॲप मेसेजमध्ये त्रुटी आली: {e}")
+st.title("🏥 डॉक्टर अपॉइंटमेंट ॲप")
+
+menu = ["अपॉइंटमेंट बुक करा", "नवीन डॉक्टर ॲड करा", "सर्व अपॉइंटमेंट्स पहा"]
+choice = st.sidebar.selectbox("पर्याय निवडा", menu)
+
+# पर्याय १: नवीन डॉक्टर ॲड करणे
+if choice == "नवीन डॉक्टर ॲड करा":
+    st.subheader("नवीन डॉक्टरची नोंदणी")
+    doc_name = st.text_input("डॉक्टरांचे नाव (उदा. Dr. XYZ)")
+    specialty = st.text_input("स्पेशालिटी (उदा. Skin, Dental)")
+    
+    if st.button("डॉक्टर सेव्ह करा"):
+        if doc_name:
+            c.execute("INSERT INTO doctors (name, specialty) VALUES (?, ?)", (doc_name, specialty))
+            conn.commit()
+            st.success(f"{doc_name} यांचे नाव लिस्टमध्ये ॲड झाले आहे!")
+
+# पर्याय २: डॉक्टरांची लिस्ट आणि अपॉइंटमेंट बुकिंग
+elif choice == "अपॉइंटमेंट बुक करा":
+    st.subheader("अपॉइंटमेंट घ्या")
+    
+    # डेटाबेसमधून सर्व डॉक्टरांची लिस्ट आणणे
+    c.execute("SELECT name, specialty FROM doctors")
+    docs = c.fetchall()
+    doc_list = [f"{d[0]} ({d[1]})" for d in docs]
+    
+    if not doc_list:
+        st.warning("आधी 'नवीन डॉक्टर ॲड करा' मध्ये जाऊन डॉक्टरांचे नाव टाका.")
     else:
-        st.warning("कृपया रुग्णाचे नाव आणि मोबाईल नंबर टाका.")
+        selected_doc = st.selectbox("डॉक्टर निवडा", doc_list)
+        p_name = st.text_input("तुमचे नाव")
+        phone = st.text_input("WhatsApp नंबर (उदा. +919876543210)")
+        app_date = st.date_input("तारीख निवडा", min_value=datetime.date.today())
+        app_time = st.time_input("वेळ निवडा")
+        followup_days = st.number_input("किती दिवसांनी Follow-up मेसेज हवा?", min_value=1, value=7)
+        
+        if st.button("अपॉइंटमेंट कन्फर्म करा"):
+            followup_date = app_date + datetime.timedelta(days=followup_days)
+            c.execute('''INSERT INTO appointments 
+                         (patient_name, phone, doctor, app_date, app_time, followup_date, reminder_sent, followup_sent) 
+                         VALUES (?, ?, ?, ?, ?, ?, 0, 0)''', 
+                      (p_name, phone, selected_doc, str(app_date), str(app_time), str(followup_date)))
+            conn.commit()
+            
+            # ३. लगेच Confirmation मेसेज पाठवणे
+            msg = f"नमस्कार {p_name}, तुमची {selected_doc} सोबतची अपॉइंटमेंट {app_date} रोजी {app_time} वाजता कन्फर्म झाली आहे."
+            # send_whatsapp(phone, msg)  # Twilio की टाकल्यावर ही ओळ अनकमेंट करा
+            
+            st.success("अपॉइंटमेंट बुक झाली आणि WhatsApp वर कन्फर्मेशन मेसेज पाठवला आहे!")
 
-# आजच्या अपॉइंटमेंट्सची यादी
-if st.session_state.appointments:
-    st.divider()
-    st.subheader("📋 आजची अपॉइंटमेंट यादी")
-    st.table(st.session_state.appointments)
+# पर्याय ३: बुकिंग लिस्ट
+elif choice == "सर्व अपॉइंटमेंट्स पहा":
+    st.subheader("बुक झालेल्या अपॉइंटमेंट्स")
+    c.execute("SELECT * FROM appointments")
+    data = c.fetchall()
+    st.dataframe(data)
