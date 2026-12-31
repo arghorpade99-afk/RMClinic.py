@@ -1,146 +1,79 @@
 import streamlit as st
-import datetime
-import time
-import threading
 from twilio.rest import Client
+import datetime
 
-# --- 1. TWILIO WHATSAPP CONFIGURATION ---
-# Replace these with your actual credentials from Twilio Console
-TWILIO_ACCOUNT_SID = "your_account_sid_here"
-TWILIO_AUTH_TOKEN = "your_auth_token_here"
-TWILIO_WHATSAPP_NUMBER = "whatsapp:+17372508034"  # Twilio Sandbox Number
+# पेज सेटअप
+st.set_page_config(page_title="NUMBER AALA — Rajmani Healthcare Clinic", page_icon="🏥")
 
-client = Client(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)
+st.title("🏥 NUMBER AALA")
+st.subheader("Rajmani Healthcare Clinic Appointments")
 
-def send_whatsapp_message(to_number, message_body):
-    """Sends a WhatsApp message using Twilio."""
-    try:
-        # Ensure number has country code, e.g., +91 for India
-        if not to_number.startswith("+"):
-            to_number = "+91" + to_number
-            
-        message = client.messages.create(
-            from_=TWILIO_WHATSAPP_NUMBER,
-            body=message_body,
-            to=f"whatsapp:{to_number}"
-        )
-        return True
-    except Exception as e:
-        st.error(f"Failed to send WhatsApp message: {e}")
-        return False
+# Twilio Credentials (Streamlit Secrets मधून घ्यावेत)
+TWILIO_SID = st.secrets["ACff8fe9829f623b09e1163506beb7a31c"]
+TWILIO_TOKEN = st.secrets["34c05b3a499328d1c9fb7873e2f0dda7"]
+TWILIO_WHATSAPP = "whatsapp:+17372508034" # तुमचा Twilio Sandbox नंबर
 
-def schedule_reminders(patient_name, phone, doctor_name, appt_datetime):
-    """Background task to send 10-min reminder and post-visit follow-up."""
-    now = datetime.datetime.now()
-    
-    # Calculate wait time for 10-minute reminder
-    reminder_time = appt_datetime - datetime.timedelta(minutes=10)
-    wait_seconds = (reminder_time - now).total_seconds()
-    
-    if wait_seconds > 0:
-        time.sleep(wait_seconds)
-        send_whatsapp_message(
-            phone,
-            f"⏰ Reminder: Hi {patient_name}, only 10 minutes left for your appointment with {doctor_name}. Please reach the hospital soon! (Lovkr j hospital la)"
-        )
-    
-    # Wait until 1 hour after appointment for Follow-up message
-    followup_time = appt_datetime + datetime.timedelta(hours=1)
-    followup_wait = (followup_time - datetime.datetime.now()).total_seconds()
-    if followup_wait > 0:
-        time.sleep(followup_wait)
-        send_whatsapp_message(
-            phone,
-            f"🏥 Follow-up: Hi {patient_name}, thank you for visiting Ghorpade's Rajmani Healthcare Clinic. How are you feeling now? Reply if you need assistance."
-        )
-
-# --- 2. APP STATE (DATABASE SIMULATION) ---
+# डॉक्टरांची यादी (सेशन स्टेटमध्ये साठवणे)
 if "doctors" not in st.session_state:
-    st.session_state.doctors = ["Dr. Ghorpade", "Dr. Sharma"]
+    st.session_state.doctors = ["Dr. Rajmani (General Physician)", "Dr. Sharma (Pediatrician)"]
 
 if "appointments" not in st.session_state:
     st.session_state.appointments = []
 
-# --- 3. USER INTERFACE ---
-st.set_page_config(page_title="Ghorpade's Rajmani Healthcare Clinic", page_icon="🏥")
-st.title("🏥 Ghorpade's Rajmani Healthcare Clinic")
+# नवीन डॉक्टर जोडण्यासाठी साईडबार
+with st.sidebar:
+    st.header("👨‍⚕️ डॉक्टर मॅनेजमेंट")
+    new_doc = st.text_input("नवीन डॉक्टरचे नाव आणि स्पेशालिटी")
+    if st.button("डॉक्टर ॲड करा") and new_doc:
+        st.session_state.doctors.append(new_doc)
+        st.success(f"{new_doc} यादीत जोडले गेले!")
 
-# Create tabs for Patients, Clinic Admin, and Doctor Dashboard
-tab1, tab2, tab3 = st.tabs(["📅 Book Appointment", "👨‍⚕️ Doctor Dashboard", "⚙️ Manage Doctors"])
-
-# TAB 1: PATIENT BOOKING
-with tab1:
-    st.header("Book an Appointment")
-    patient_name = st.text_input("Patient Name")
-    patient_phone = st.text_input("WhatsApp Number (e.g., 9876543210)")
-    selected_doctor = st.selectbox("Select Doctor", st.session_state.doctors)
+# अपॉइंटमेंट बुकिंग फॉर्म
+with st.form("booking_form"):
+    patient_name = st.text_input("रुग्णाचे पूर्ण नाव")
+    patient_phone = st.text_input("व्हॉट्सॲप मोबाईल नंबर (उदा. +919876543210)")
+    selected_doctor = st.selectbox("डॉक्टर निवडा", st.session_state.doctors)
+    app_date = st.date_input("तारीख निवडा", datetime.date.today())
+    app_time = st.time_input("वेळ निवडा")
     
-    col1, col2 = st.columns(2)
-    with col1:
-        appt_date = st.date_input("Date", datetime.date.today())
-    with col2:
-        appt_time = st.time_input("Time", (datetime.datetime.now() + datetime.timedelta(minutes=15)).time())
+    submit = st.form_submit_button("अपॉइंटमेंट बुक करा")
 
-    if st.button("Confirm Appointment"):
-        if patient_name and patient_phone:
-            appt_datetime = datetime.datetime.combine(appt_date, appt_time)
-            
-            # Save appointment
-            st.session_state.appointments.append({
-                "patient": patient_name,
-                "phone": patient_phone,
-                "doctor": selected_doctor,
-                "date": appt_date,
-                "time": appt_time.strftime("%I:%M %p")
-            })
-            
-            # 1. Send Immediate Confirmation Message
-            msg = (f"✅ Appointment Confirmed!\n"
-                   f"Patient: {patient_name}\n"
-                   f"Doctor: {selected_doctor}\n"
-                   f"Date & Time: {appt_date} at {appt_time.strftime('%I:%M %p')}\n"
-                   f"- Ghorpade's Rajmani Healthcare Clinic")
-            send_whatsapp_message(patient_phone, msg)
-            
-            # 2. Start Background Thread for 10-min Reminder & Follow-up
-            threading.Thread(
-                target=schedule_reminders,
-                args=(patient_name, patient_phone, selected_doctor, appt_datetime),
-                daemon=True
-            ).start()
-            
-            st.success(f"Appointment booked with {selected_doctor}! WhatsApp confirmation sent.")
-        else:
-            st.warning("Please enter both your name and WhatsApp number.")
-
-# TAB 2: DOCTOR DASHBOARD (Daily Patient Count)
-with tab2:
-    st.header("Today's Patient Summary")
-    today = datetime.date.today()
-    todays_appts = [a for a in st.session_state.appointments if a["date"] == today]
-    
-    st.metric(label="Total Patients Today (All Doctors)", value=len(todays_appts))
-    
-    st.subheader("Breakdown by Doctor")
-    for doc in st.session_state.doctors:
-        doc_count = len([a for a in todays_appts if a["doctor"] == doc])
-        st.write(f"**{doc}:** {doc_count} patients today")
+if submit:
+    if patient_name and patient_phone:
+        token_no = len(st.session_state.appointments) + 1
+        booking_info = {
+            "Token": token_no,
+            "Patient": patient_name,
+            "Phone": patient_phone,
+            "Doctor": selected_doctor,
+            "Date": str(app_date),
+            "Time": str(app_time)
+        }
+        st.session_state.appointments.append(booking_info)
         
-    if todays_appts:
-        st.subheader("Patient List")
-        st.table(todays_appts)
+        # व्हॉट्सॲप मेसेज पाठवणे
+        try:
+            client = Client(TWILIO_SID, TWILIO_TOKEN)
+            msg_body = (
+                f"नमस्कार {patient_name},\n"
+                f"*NUMBER AALA — Rajmani Healthcare Clinic* मध्ये तुमची अपॉइंटमेंट बुक झाली आहे.\n"
+                f"🔢 टोकन नंबर: *{token_no}*\n"
+                f"👨‍⚕️ डॉक्टर: {selected_doctor}\n"
+                f"📅 तारीख व वेळ: {app_date} | {app_time}"
+            )
+            client.messages.create(
+                from_=TWILIO_WHATSAPP,
+                body=msg_body,
+                to=f"whatsapp:{patient_phone}"
+            )
+            st.success(f"✅ बुकिंग यशस्वी! तुमचा टोकन नंबर {token_no} आहे. व्हॉट्सॲपवर मेसेज पाठवला आहे.")
+        except Exception as e:
+            st.error(f"बुकिंग झाले, पण व्हॉट्सॲप मेसेजमध्ये त्रुटी आली: {e}")
+    else:
+        st.warning("कृपया रुग्णाचे नाव आणि मोबाईल नंबर टाका.")
 
-# TAB 3: ADD / MANAGE DOCTORS
-with tab3:
-    st.header("Add a New Doctor")
-    new_doc = st.text_input("Doctor Name (e.g., Dr. XYZ)")
-    if st.button("Add Doctor"):
-        if new_doc and new_doc not in st.session_state.doctors:
-            st.session_state.doctors.append(new_doc)
-            st.success(f"{new_doc} added to the list!")
-        else:
-            st.warning("Enter a valid, unique doctor name.")
-            
-    st.subheader("Current Doctors List")
-    for d in st.session_state.doctors:
-        st.write(f"- {d}")
+# आजच्या अपॉइंटमेंट्सची यादी
+if st.session_state.appointments:
+    st.divider()
+    st.subheader("📋 आजची अपॉइंटमेंट यादी")
+    st.table(st.session_state.appointments)
