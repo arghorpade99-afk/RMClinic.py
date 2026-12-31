@@ -9,8 +9,8 @@ st.title("🏥 NUMBER AALA")
 st.subheader("Rajmani Healthcare Clinic Appointments")
 
 # Twilio Credentials (Streamlit Secrets मधून घ्यावेत)
-TWILIO_SID = st.secrets["ACff8fe9829f623b09e1163506beb7a31c"]
-TWILIO_TOKEN = st.secrets["34c05b3a499328d1c9fb7873e2f0dda7"]
+TWILIO_SID = st.secrets["TWILIO_SID"]
+TWILIO_TOKEN = st.secrets["TWILIO_TOKEN"]
 TWILIO_WHATSAPP = "whatsapp:+17372508034" # तुमचा Twilio Sandbox नंबर
 
 # डॉक्टरांची यादी (सेशन स्टेटमध्ये साठवणे)
